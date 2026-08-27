@@ -1,0 +1,17 @@
+command:
+  - python
+  - app.py
+
+env:
+  - name: DATABRICKS_CATALOG
+    value: fy27_techsummit_nimbus_catalog
+  - name: DATABRICKS_SCHEMA
+    value: stefano
+  - name: GENIE_SPACE_ID
+    value: 01f1a1c77aa0117680e5d16f142fe864
+  - name: DASHBOARD_ID
+    value: 01f1a1c83f6f191a9b41fd3a519c8743
+  - name: AI_GATEWAY_ENDPOINT
+    value: databricks-claude-sonnet-4
+  - name: LAKEBASE_INSTANCE
+    value: stefano-nimbus-growth-desk-db

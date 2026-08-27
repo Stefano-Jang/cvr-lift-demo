@@ -1,0 +1,1018 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Nimbus Growth Desk</title>
+  <link rel="stylesheet" href="/static/styles.css">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
+  <script src="https://unpkg.com/react@18/umd/react.production.min.js" crossorigin></script>
+  <script src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js" crossorigin></script>
+  <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4"></script>
+  <script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.9.3/dist/confetti.browser.min.js"></script>
+</head>
+<body class="bg-animated">
+  <div id="root"></div>
+
+  <!-- Floating particles -->
+  <div id="particles"></div>
+
+  <script type="text/babel">
+    const { useState, useEffect, useRef, useCallback } = React;
+
+    // =========================================================================
+    // DATA & CONFIG
+    // =========================================================================
+    const DEMO_STEPS = [
+      { id: 1, icon: '🔍', title: '확인하기', subtitle: '전환율 하락 코호트 식별', desc: 'Growth Desk를 엽니다: 전환율×MAU 산점도에서 대규모 하락 코호트의 빨간색 클러스터를 확인합니다.' },
+      { id: 2, icon: '🧠', title: '원인 파악하기', subtitle: 'Genie + 실험 이력 분석', desc: '선택한 세그먼트의 하락 원인을 Genie에게 물어봅니다. 어시스턴트가 거버넌스된 레이크하우스를 통해 조사합니다.' },
+      { id: 3, icon: '✨', title: '기능 추천 받기', subtitle: 'ML 모델 기반 순위화', desc: '어시스턴트가 검증된-변형-배포 / 플래그-롤아웃 / 대안-배포를 예상 전환율 상승분으로 순위화합니다.' },
+      { id: 4, icon: '🚀', title: '실행하기', subtitle: 'Lakebase 저지연 기록', desc: '승인 → 기능 플래그 결정이 Lakebase에 기록되어 제품이 저지연으로 읽습니다.' },
+      { id: 5, icon: '🛡️', title: '거버넌스된 AI', subtitle: 'Unity AI Gateway', desc: '모든 어시스턴트 호출이 Unity AI Gateway를 통과합니다 (마진 대비 비용 상한, 가드레일, 로깅).' },
+    ];
+
+    const ONBOARDING_STEPS = [
+      { title: '환영합니다! 👋', body: 'Nimbus Growth Desk는 전환율 하락 코호트를 식별하고, AI 어시스턴트가 추천하는 기능을 배포하는 성장 앱입니다.' },
+      { title: '데모 흐름 안내', body: '왼쪽 사이드바의 5단계 위저드를 따라하면서 데모를 진행하세요. 각 단계를 클릭하면 해당 화면이 표시됩니다.' },
+      { title: '핵심 기능', body: '• Databricks Apps — SSO, OBO 인증, 자동 스케일\n• Lakebase — 저지연 읽기/쓰기, 제로 스케일\n• Unity AI Gateway — 비용 상한, 가드레일, 로깅' },
+    ];
+
+    // =========================================================================
+    // ONBOARDING WIZARD
+    // =========================================================================
+    function OnboardingOverlay({ onComplete }) {
+      const [step, setStep] = useState(0);
+      const current = ONBOARDING_STEPS[step];
+
+      return (
+        <div className="onboarding-overlay">
+          <div className="onboarding-card">
+            <div style={{fontSize:'3rem', marginBottom:'16px'}}>
+              {step === 0 ? '🌟' : step === 1 ? '📚' : '🛠️'}
+            </div>
+            <h2 style={{fontSize:'1.6rem', fontWeight:700, marginBottom:'12px'}}>{current.title}</h2>
+            <p style={{color:'var(--nimbus-muted)', lineHeight:'1.7', whiteSpace:'pre-line', marginBottom:'32px'}}>
+              {current.body}
+            </p>
+            <div style={{display:'flex', gap:'8px', justifyContent:'center', marginBottom:'24px'}}>
+              {ONBOARDING_STEPS.map((_, i) => (
+                <div key={i} style={{
+                  width: i===step ? '24px' : '8px', height:'8px',
+                  borderRadius:'4px',
+                  background: i===step ? 'var(--nimbus-sky)' : 'var(--nimbus-muted)',
+                  transition: 'all 0.3s'
+                }} />
+              ))}
+            </div>
+            <button className="btn-primary" onClick={() => {
+              if (step < ONBOARDING_STEPS.length - 1) setStep(step + 1);
+              else onComplete();
+            }}>
+              {step < ONBOARDING_STEPS.length - 1 ? '다음 →' : '데모 시작하기 🚀'}
+            </button>
+          </div>
+        </div>
+      );
+    }
+
+    // =========================================================================
+    // SIDEBAR (Step Navigation)
+    // =========================================================================
+    function Sidebar({ currentStep, onStepClick, decisions }) {
+      return (
+        <aside style={{
+          width:'280px', minHeight:'100vh', background:'var(--nimbus-card)',
+          borderRight:'1px solid rgba(255,255,255,0.06)', padding:'24px 16px',
+          display:'flex', flexDirection:'column', gap:'8px'
+        }}>
+          <div style={{padding:'8px 12px', marginBottom:'16px'}}>
+            <h1 style={{fontSize:'1.1rem', fontWeight:700, color:'var(--nimbus-sky)'}}>
+              🌊 Nimbus Growth Desk
+            </h1>
+            <p style={{fontSize:'0.75rem', color:'var(--nimbus-muted)', marginTop:'4px'}}>
+              전환율 슬라이딩 복구 데모
+            </p>
+          </div>
+
+          {DEMO_STEPS.map((s, i) => (
+            <button key={s.id} onClick={() => onStepClick(i)} style={{
+              display:'flex', alignItems:'center', gap:'12px', padding:'12px',
+              borderRadius:'12px', border:'none', cursor:'pointer', textAlign:'left',
+              background: currentStep===i ? 'rgba(90,219,255,0.08)' : 'transparent',
+              transition: 'all 0.3s'
+            }}>
+              <div className={`step-indicator ${i < currentStep ? 'completed' : i===currentStep ? 'current' : ''}`}>
+                {i < currentStep ? '✓' : s.icon}
+              </div>
+              <div>
+                <div style={{fontSize:'0.85rem', fontWeight:600, color: currentStep===i ? 'var(--nimbus-sky)' : 'var(--nimbus-text)'}}>
+                  {s.title}
+                </div>
+                <div style={{fontSize:'0.7rem', color:'var(--nimbus-muted)', marginTop:'2px'}}>
+                  {s.subtitle}
+                </div>
+              </div>
+            </button>
+          ))}
+
+          <div style={{marginTop:'auto', padding:'12px', background:'var(--nimbus-surface)', borderRadius:'12px'}}>
+            <div style={{fontSize:'0.75rem', color:'var(--nimbus-muted)', marginBottom:'8px'}}>
+              📊 세션 활동
+            </div>
+            <div style={{fontSize:'0.85rem', fontWeight:600}}>
+              {decisions.length}개 결정 승인됨
+            </div>
+          </div>
+        </aside>
+      );
+    }
+
+    // =========================================================================
+    // STEP 1: GROWTH DESK (Scatter + KPIs)
+    // =========================================================================
+    function GrowthDeskView({ segments, kpis, onSelectSegment }) {
+      const chartRef = useRef(null);
+      const chartInstance = useRef(null);
+
+      useEffect(() => {
+        if (!chartRef.current || !segments.length) return;
+        if (chartInstance.current) chartInstance.current.destroy();
+
+        const sliding = segments.filter(s => s.conv_band === 'sliding');
+        const healthy = segments.filter(s => s.conv_band === 'healthy').slice(0, 60);
+
+        chartInstance.current = new Chart(chartRef.current, {
+          type: 'bubble',
+          data: {
+            datasets: [
+              { label: '건강', data: healthy.map(s => ({x:s.mau, y:s.conversion_rate, r: Math.max(3, Math.sqrt(s.mau/15000)), id:s.segment_id})), backgroundColor:'rgba(60,105,151,0.25)', borderColor:'rgba(60,105,151,0.4)', borderWidth:1 },
+              { label: '⚠️ 슬라이딩', data: sliding.map(s => ({x:s.mau, y:s.conversion_rate, r: Math.max(7, Math.sqrt(s.mau/3000)), id:s.segment_id})), backgroundColor:'rgba(229,72,77,0.85)', borderColor:'#FF6B6B', borderWidth:2, hoverRadius:14 },
+            ]
+          },
+          options: {
+            responsive: true, maintainAspectRatio: false,
+            plugins: { legend: { labels: { color:'#E8ECF0' } } },
+            scales: {
+              x: { title: { display:true, text:'MAU', color:'#8B949E' }, ticks: { color:'#8B949E' }, grid: { color:'rgba(255,255,255,0.04)' } },
+              y: { title: { display:true, text:'전환율', color:'#8B949E' }, ticks: { color:'#8B949E', callback: v => (v*100).toFixed(1)+'%' }, grid: { color:'rgba(255,255,255,0.04)' } }
+            },
+            onClick: (e, elements) => {
+              if (elements.length) {
+                const ds = elements[0].datasetIndex;
+                const idx = elements[0].index;
+                const allData = [healthy, sliding];
+                const seg = allData[ds]?.[idx];
+                if (seg) onSelectSegment(seg.segment_id);
+              }
+            }
+          }
+        });
+      }, [segments]);
+
+      return (
+        <div className="page-enter">
+          <div style={{marginBottom:'24px'}}>
+            <h2 style={{fontSize:'1.5rem', fontWeight:700}}>📉 전환율 하락 현황</h2>
+            <p style={{color:'var(--nimbus-muted)', marginTop:'4px'}}>
+              빨간색 점이 클수록 더 많은 MAU가 전환율 하락의 영향을 받고 있습니다.
+            </p>
+          </div>
+
+          {/* KPI Cards */}
+          <div style={{display:'grid', gridTemplateColumns:'repeat(3,1fr)', gap:'16px', marginBottom:'24px'}}>
+            <div className="kpi-card">
+              <div style={{fontSize:'0.8rem', color:'var(--nimbus-muted)', marginBottom:'8px'}}>위험 전환 매출</div>
+              <div className="kpi-value">${((kpis.conversion_at_risk||0)/1000000).toFixed(1)}M</div>
+            </div>
+            <div className="kpi-card">
+              <div style={{fontSize:'0.8rem', color:'var(--nimbus-muted)', marginBottom:'8px'}}>슬라이딩 세그먼트</div>
+              <div className="kpi-value">{kpis.sliding_count || 0}</div>
+            </div>
+            <div className="kpi-card">
+              <div style={{fontSize:'0.8rem', color:'var(--nimbus-muted)', marginBottom:'8px'}}>평균 전환율 (슬라이딩)</div>
+              <div className="kpi-value">{((kpis.avg_sliding_conv||0)*100).toFixed(1)}%</div>
+            </div>
+          </div>
+
+          {/* Scatter Chart */}
+          <div style={{background:'var(--nimbus-card)', borderRadius:'16px', padding:'24px', height:'340px', border:'1px solid rgba(255,255,255,0.06)'}}>
+            <canvas ref={chartRef} />
+          </div>
+
+          {/* Sliding segments — "falling" animation table */}
+          {(() => {
+            const sliding = segments.filter(s => s.conv_band === 'sliding');
+            if (!sliding.length) return null;
+            return (
+              <div style={{marginTop:'20px'}}>
+                <div style={{display:'flex', alignItems:'center', gap:'8px', marginBottom:'12px'}}>
+                  <span style={{fontSize:'1.1rem'}}>⚠️</span>
+                  <h3 style={{fontSize:'0.95rem', fontWeight:700}}>전환율 하락 중인 세그먼트</h3>
+                  <span className="badge badge-sliding">{segments.filter(s => s.conv_band === 'sliding').length}개</span>
+                </div>
+                <div style={{background:'var(--nimbus-card)', borderRadius:'12px', border:'1px solid rgba(229,72,77,0.2)', overflow:'auto', maxHeight:'400px'}}>
+                  {sliding.map((s, i) => (
+                    <div key={s.segment_id} onClick={() => onSelectSegment(s.segment_id)} style={{
+                      display:'grid', gridTemplateColumns:'140px 1fr 100px 110px',
+                      padding:'10px 16px', alignItems:'center', cursor:'pointer',
+                      borderBottom: i < sliding.length-1 ? '1px solid rgba(255,255,255,0.04)' : 'none',
+                      animation: `dropIn 0.6s cubic-bezier(0.16,1,0.3,1) ${i*0.1}s both`,
+                      background: i===0 ? 'rgba(229,72,77,0.06)' : 'transparent',
+                      transition:'background 0.2s'
+                    }}>
+                      <div style={{fontWeight:600, fontSize:'0.82rem'}}>{s.segment_id}</div>
+                      <div style={{fontSize:'0.78rem', color:'var(--nimbus-muted)'}}>{s.cohort} · {s.platform}</div>
+                      <div style={{textAlign:'right'}}>
+                        <span style={{color:'var(--nimbus-red)', fontWeight:700, fontSize:'0.85rem'}}>
+                          {(s.conversion_rate*100).toFixed(1)}%
+                        </span>
+                        <span style={{fontSize:'0.7rem', color:'var(--nimbus-red)', marginLeft:'4px', animation:'blink 1.5s infinite'}}>▼{(s.conversion_drop*100).toFixed(1)}%p</span>
+                      </div>
+                      <div style={{textAlign:'right', fontSize:'0.8rem', fontWeight:600, color:'var(--nimbus-amber)'}}>
+                        ${((s.conversion_at_risk_usd||0)/1000).toFixed(0)}K
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            );
+          })()}
+        </div>
+      );
+    }
+
+    // =========================================================================
+    // STEP 2: DIAGNOSIS (Real Genie Space API)
+    // =========================================================================
+    function DiagnosisView({ segment, segments }) {
+      const [steps, setSteps] = useState([]);
+      const [phase, setPhase] = useState(0);
+      const [error, setError] = useState(null);
+      const [summary, setSummary] = useState(null);
+      const [elapsed, setElapsed] = useState(0);
+      const [hint, setHint] = useState('');
+      const containerRef = useRef(null);
+      const startTime = useRef(Date.now());
+      const timerRef = useRef(null);
+
+      const PHASES = [
+        { icon:'📡', label:'Genie Space 연결', sub:'AI 어시스턴트에 질문 전달 중...' },
+        { icon:'🧠', label:'질문 분석', sub:'코호트/플랫폼/전환율 패턴을 파악 중...' },
+        { icon:'📝', label:'SQL 생성 · 실행', sub:'Unity Catalog 골드 테이블에서 데이터 조회 중...' },
+        { icon:'🔬', label:'결과 해석', sub:'조회 결과를 해석하고 인사이트 작성 중...' },
+        { icon:'✨', label:'답변 정리', sub:'최종 답변을 구성합니다...' },
+      ];
+
+      const HINTS = [
+        '💡 Genie는 질문을 SQL로 변환하여 Unity Catalog 데이터를 조회합니다.',
+        '💡 골드 테이블에는 500개 세그먼트의 전환율/MAU/위험매출 데이터가 있습니다.',
+        '💡 Genie Space는 승인된 테이블만 조회할 수 있어 데이터 거버넌스가 보장됩니다.',
+        '💡 ~3주 전 체크아웃 플로우 변경이 일부 코호트에 영향을 주었습니다.',
+        '💡 전환율 하락 세그먼트 40개, 연간 위험 매출 $4.7M 규모입니다.',
+      ];
+
+      useEffect(() => {
+        setSteps([]);
+        setPhase(0);
+        setError(null);
+        setSummary(null);
+        setElapsed(0);
+        setHint('');
+        startTime.current = Date.now();
+
+        setSteps([{ type:'user', content:`${segment}의 전환율 하락 원인, 코호트 정보, 위험 매출, 그리고 추천 액션을 알려주세요.` }]);
+
+        // Elapsed timer — updates every second
+        timerRef.current = setInterval(() => {
+          const s = Math.round((Date.now() - startTime.current) / 1000);
+          setElapsed(s);
+        }, 1000);
+
+        // Phase progression — evenly spread across expected response time
+        // Instead of fixed timers, use adaptive: phase advances every ~2.5s
+        const phaseTimers = [
+          setTimeout(() => setPhase(1), 1500),
+          setTimeout(() => setPhase(2), 4000),
+          setTimeout(() => setPhase(3), 7000),
+          setTimeout(() => setPhase(4), 10000),
+        ];
+
+        // Hints — rotate every 3s to keep user engaged
+        let hintIdx = 0;
+        setHint(HINTS[0]);
+        const hintTimer = setInterval(() => {
+          hintIdx = (hintIdx + 1) % HINTS.length;
+          setHint(HINTS[hintIdx]);
+        }, 3000);
+
+        fetch('/api/genie-diagnosis', {
+          method:'POST',
+          headers:{'Content-Type':'application/json'},
+          body: JSON.stringify({ segment_id: segment }),
+        })
+        .then(r => r.json())
+        .then(data => {
+          phaseTimers.forEach(clearTimeout);
+          clearInterval(hintTimer);
+          clearInterval(timerRef.current);
+          setPhase(5); // completed
+          setHint('');
+
+          if (data.error) { setError(data.error); return; }
+          if (data.summary) setSummary(data.summary);
+
+          // Reveal steps quickly now
+          const allSteps = data.steps || [];
+          allSteps.forEach((step, i) => {
+            setTimeout(() => setSteps(prev => [...prev, step]), i * 400);
+          });
+        })
+        .catch(err => {
+          phaseTimers.forEach(clearTimeout);
+          clearInterval(hintTimer);
+          clearInterval(timerRef.current);
+          setPhase(5);
+          setError('네트워크 오류: ' + err.message);
+        });
+
+        return () => { phaseTimers.forEach(clearTimeout); clearInterval(hintTimer); clearInterval(timerRef.current); };
+      }, [segment]);
+
+      useEffect(() => {
+        if (containerRef.current) containerRef.current.scrollTop = containerRef.current.scrollHeight;
+      }, [steps, phase, summary]);
+
+      // Render formatted summary card
+      const renderSummary = () => {
+        if (!summary) return null;
+        const conv = (summary.conversion_rate||0)*100;
+        const drop = (summary.conversion_drop||0)*100;
+        const lift = (summary.predicted_lift||0)*100;
+        const ACTION_KO = {'ship_proven_variant':'검증된 변형 배포','rollout_existing_flag':'기존 플래그 롤아웃','ship_alt_variant':'대안 변형 배포'};
+        return (
+          <div style={{marginTop:'16px', background:'linear-gradient(135deg, rgba(9,64,116,0.2), rgba(90,219,255,0.05))', borderRadius:'14px', padding:'20px', border:'1px solid rgba(90,219,255,0.2)', animation:'slideIn 0.5s ease'}}>
+            <div style={{fontSize:'0.75rem', color:'var(--nimbus-sky)', fontWeight:700, marginBottom:'12px', textTransform:'uppercase', letterSpacing:'0.5px'}}>📊 요약 리포트</div>
+            <div style={{display:'grid', gridTemplateColumns:'1fr 1fr', gap:'12px', marginBottom:'16px'}}>
+              <div style={{background:'var(--nimbus-surface)', borderRadius:'10px', padding:'12px'}}>
+                <div style={{fontSize:'0.7rem', color:'var(--nimbus-muted)'}}>세그먼트</div>
+                <div style={{fontSize:'1rem', fontWeight:700, marginTop:'4px'}}>{summary.segment_id}</div>
+                <div style={{fontSize:'0.75rem', color:'var(--nimbus-muted)', marginTop:'2px'}}>{summary.cohort} · {summary.platform} · {summary.region}</div>
+              </div>
+              <div style={{background:'var(--nimbus-surface)', borderRadius:'10px', padding:'12px'}}>
+                <div style={{fontSize:'0.7rem', color:'var(--nimbus-muted)'}}>MAU</div>
+                <div style={{fontSize:'1rem', fontWeight:700, marginTop:'4px'}}>{(summary.mau||0).toLocaleString()}명</div>
+              </div>
+              <div style={{background:'var(--nimbus-surface)', borderRadius:'10px', padding:'12px'}}>
+                <div style={{fontSize:'0.7rem', color:'var(--nimbus-muted)'}}>전환율 현황</div>
+                <div style={{fontSize:'1rem', fontWeight:700, marginTop:'4px', color:'var(--nimbus-red)'}}>{conv.toFixed(1)}% <span style={{fontSize:'0.8rem'}}>▼{drop.toFixed(1)}%p</span></div>
+              </div>
+              <div style={{background:'var(--nimbus-surface)', borderRadius:'10px', padding:'12px'}}>
+                <div style={{fontSize:'0.7rem', color:'var(--nimbus-muted)'}}>연간 위험 매출</div>
+                <div style={{fontSize:'1rem', fontWeight:700, marginTop:'4px', color:'var(--nimbus-amber)'}}>${((summary.at_risk_usd||0)/1000).toFixed(0)}K</div>
+              </div>
+            </div>
+            {summary.recommended_action && (
+              <div style={{background:'rgba(0,255,136,0.06)', borderRadius:'10px', padding:'12px', border:'1px solid rgba(0,255,136,0.15)'}}>
+                <div style={{fontSize:'0.7rem', color:'var(--nimbus-neon)', fontWeight:600}}>✅ 추천 액션</div>
+                <div style={{fontSize:'0.9rem', fontWeight:700, marginTop:'4px'}}>{ACTION_KO[summary.recommended_action] || summary.recommended_action}</div>
+                <div style={{fontSize:'0.8rem', color:'var(--nimbus-muted)', marginTop:'4px'}}>예상 리프트: <strong style={{color:'var(--nimbus-neon)'}}>+{lift.toFixed(2)}%p</strong> · 예상 순가치: <strong>${((summary.predicted_value||0)/1000).toFixed(0)}K</strong>/년</div>
+              </div>
+            )}
+          </div>
+        );
+      };
+
+      return (
+        <div className="page-enter">
+          <div style={{marginBottom:'20px'}}>
+            <h2 style={{fontSize:'1.5rem', fontWeight:700}}>🧠 원인 파악</h2>
+            <p style={{color:'var(--nimbus-muted)', marginTop:'4px'}}>
+              Genie Space가 <strong style={{color:'var(--nimbus-sky)'}}>{segment}</strong>의 하락 원인을 실시간 분석합니다.
+            </p>
+          </div>
+
+          {/* Progress bar — 5 phases + hints + timer */}
+          {phase < 5 && (
+            <div style={{marginBottom:'20px', background:'var(--nimbus-card)', borderRadius:'12px', padding:'20px', border:'1px solid rgba(90,219,255,0.15)'}}>
+              <div style={{display:'flex', gap:'4px', marginBottom:'14px'}}>
+                {PHASES.map((p, i) => (
+                  <div key={i} style={{
+                    flex:1, height:'5px', borderRadius:'3px',
+                    background: i < phase ? 'var(--nimbus-sky)' : i === phase ? 'linear-gradient(90deg, var(--nimbus-sky), transparent)' : 'var(--nimbus-surface)',
+                    transition:'all 0.8s ease',
+                    boxShadow: i === phase ? '0 0 12px var(--nimbus-sky)' : 'none',
+                    animation: i === phase ? 'shimmer 2s ease infinite' : 'none'
+                  }} />
+                ))}
+              </div>
+              <div style={{display:'flex', alignItems:'center', gap:'12px'}} key={phase}>
+                <span style={{fontSize:'1.6rem', animation:'pulse 1s infinite'}}>{PHASES[Math.min(phase, 4)].icon}</span>
+                <div style={{animation:'slideIn 0.4s ease'}}>
+                  <div style={{fontWeight:700, fontSize:'0.9rem'}}>{PHASES[Math.min(phase, 4)].label}</div>
+                  <div style={{fontSize:'0.78rem', color:'var(--nimbus-muted)', marginTop:'2px'}}>{PHASES[Math.min(phase, 4)].sub}</div>
+                </div>
+                <div style={{marginLeft:'auto', fontSize:'0.75rem', color:'var(--nimbus-sky)', fontWeight:600, fontVariantNumeric:'tabular-nums'}}>{elapsed}s</div>
+              </div>
+              {/* Hint ticker */}
+              {hint && (
+                <div style={{marginTop:'14px', padding:'10px 14px', borderRadius:'8px', background:'rgba(90,219,255,0.04)', border:'1px solid rgba(90,219,255,0.08)', animation:'slideIn 0.3s ease'}} key={hint}>
+                  <div style={{fontSize:'0.78rem', color:'var(--nimbus-muted)', lineHeight:'1.5'}}>{hint}</div>
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* Chat container */}
+          <div ref={containerRef} style={{
+            background:'var(--nimbus-card)', borderRadius:'16px', padding:'24px',
+            border:'1px solid rgba(255,255,255,0.06)',
+            minHeight:'420px', maxHeight:'calc(100vh - 300px)', overflow:'auto'
+          }}>
+            {steps.map((s, i) => {
+              if (s.type === 'user') return (
+                <div key={i} style={{marginBottom:'16px', padding:'14px 18px', borderRadius:'12px', background:'rgba(9,64,116,0.3)', borderLeft:'3px solid var(--nimbus-blue)', animation:'slideIn 0.4s ease'}}>
+                  <div style={{fontSize:'0.72rem', color:'var(--nimbus-muted)', marginBottom:'6px', fontWeight:600}}>👤 Jordan Cole</div>
+                  <div style={{fontSize:'0.88rem', lineHeight:'1.7'}}>{s.content}</div>
+                </div>
+              );
+              if (s.type === 'thinking') return (
+                <div key={i} style={{marginBottom:'16px', padding:'14px 18px', borderRadius:'12px', background:'rgba(90,219,255,0.05)', borderLeft:'3px solid var(--nimbus-sky)', animation:'slideIn 0.4s ease'}}>
+                  <div style={{fontSize:'0.72rem', color:'var(--nimbus-sky)', marginBottom:'6px', fontWeight:600}}>🧠 Genie — 질문 이해</div>
+                  <div style={{fontSize:'0.84rem', lineHeight:'1.6', color:'var(--nimbus-muted)'}}>{s.content}</div>
+                </div>
+              );
+              if (s.type === 'sql') return (
+                <div key={i} style={{marginBottom:'16px', padding:'14px 18px', borderRadius:'12px', background:'rgba(0,255,136,0.03)', borderLeft:'3px solid var(--nimbus-neon)', animation:'slideIn 0.4s ease'}}>
+                  <div style={{fontSize:'0.72rem', color:'var(--nimbus-neon)', marginBottom:'6px', fontWeight:600}}>📝 Genie — SQL 실행</div>
+                  <pre style={{fontSize:'0.75rem', lineHeight:'1.5', fontFamily:'JetBrains Mono, monospace', background:'rgba(0,0,0,0.3)', borderRadius:'8px', padding:'12px', overflow:'auto', margin:0, color:'#e8ecf0'}}>{s.content}</pre>
+                </div>
+              );
+              if (s.type === 'answer') {
+                // Format: **bold** → styled, numbers/percentages → highlighted chips
+                const formatAnswer = (text) => {
+                  if (!text) return null;
+                  return text.split('\n').map((line, li) => {
+                    const parts = line.split(/(\*\*[^*]+\*\*)/g).map((part, pi) => {
+                      if (part.startsWith('**') && part.endsWith('**')) {
+                        const inner = part.slice(2, -2);
+                        if (/[\d,.%$]+/.test(inner)) {
+                          return <span key={pi} style={{fontWeight:700, color:'var(--nimbus-sky)', background:'rgba(90,219,255,0.1)', padding:'2px 8px', borderRadius:'6px', fontSize:'0.92em'}}>{inner}</span>;
+                        }
+                        return <strong key={pi} style={{color:'#fff', fontWeight:700}}>{inner}</strong>;
+                      }
+                      return <span key={pi}>{part}</span>;
+                    });
+                    return <div key={li} style={{marginBottom: line.trim() ? '8px' : '4px'}}>{parts}</div>;
+                  });
+                };
+                return (
+                  <div key={i} style={{marginBottom:'16px', padding:'22px 24px', borderRadius:'14px', background:'linear-gradient(135deg, rgba(0,255,136,0.03), rgba(90,219,255,0.02))', borderLeft:'4px solid var(--nimbus-neon)', animation:'slideIn 0.5s ease', border:'1px solid rgba(0,255,136,0.12)'}}>
+                    <div style={{display:'flex', alignItems:'center', gap:'8px', marginBottom:'14px', paddingBottom:'10px', borderBottom:'1px solid rgba(255,255,255,0.05)'}}>
+                      <span style={{fontSize:'1.2rem'}}>✨</span>
+                      <span style={{fontSize:'0.78rem', color:'var(--nimbus-neon)', fontWeight:700, textTransform:'uppercase', letterSpacing:'0.5px'}}>Genie 분석 결과</span>
+                    </div>
+                    <div style={{fontSize:'0.9rem', lineHeight:'2', color:'var(--nimbus-text)'}}>{formatAnswer(s.content)}</div>
+                  </div>
+                );
+              }
+              if (s.type === 'suggestions') return (
+                <div key={i} style={{marginBottom:'16px', padding:'14px 18px', borderRadius:'12px', background:'rgba(255,176,32,0.04)', borderLeft:'3px solid var(--nimbus-amber)', animation:'slideIn 0.4s ease'}}>
+                  <div style={{fontSize:'0.72rem', color:'var(--nimbus-amber)', marginBottom:'6px', fontWeight:600}}>💡 추가 질문 제안</div>
+                  <div style={{fontSize:'0.8rem', lineHeight:'1.7', color:'var(--nimbus-muted)', whiteSpace:'pre-wrap'}}>{s.content}</div>
+                </div>
+              );
+              return null;
+            })}
+
+            {/* Formatted summary card */}
+            {phase === 5 && summary && steps.some(s => s.type==='answer') && renderSummary()}
+
+            {/* Loading */}
+            {phase < 5 && (
+              <div style={{display:'flex', alignItems:'center', gap:'12px', padding:'14px 18px', borderRadius:'12px', background:'rgba(90,219,255,0.05)', borderLeft:'3px solid var(--nimbus-sky)', animation:'slideIn 0.4s ease'}}>
+                <div className="thinking-dots"><span></span><span></span><span></span></div>
+                <span style={{fontSize:'0.8rem', color:'var(--nimbus-muted)'}}>Genie Space가 데이터를 조회하고 있습니다...</span>
+              </div>
+            )}
+
+            {error && (
+              <div style={{padding:'14px 18px', borderRadius:'12px', background:'rgba(229,72,77,0.1)', borderLeft:'3px solid var(--nimbus-red)', animation:'slideIn 0.4s ease'}}>
+                <div style={{fontSize:'0.72rem', color:'var(--nimbus-red)', marginBottom:'4px', fontWeight:600}}>⚠️ 오류</div>
+                <div style={{fontSize:'0.85rem', color:'var(--nimbus-red)'}}>{error}</div>
+              </div>
+            )}
+          </div>
+        </div>
+      );
+    }
+
+    // =========================================================================
+    // STEP 3: RECOMMENDATIONS
+    // =========================================================================
+    function RecommendationsView({ recommendations, segment, segments, onApprove }) {
+      const hero = recommendations.find(r => r.segment_id === segment) || recommendations.find(r => r.segment_id === 'SEG-0000214');
+      const ranking = hero ? JSON.parse(hero.action_ranking || '[]') : [];
+      const segData = segments.find(s => s.segment_id === segment);
+
+      const ACTION_LABELS = {
+        'ship_proven_variant': '검증된 변형 배포',
+        'rollout_existing_flag': '기존 플래그 롤아웃',
+        'ship_alt_variant': '대안 변형 배포',
+      };
+
+      return (
+        <div className="page-enter">
+          <div style={{marginBottom:'24px'}}>
+            <h2 style={{fontSize:'1.5rem', fontWeight:700}}>✨ 기능 추천</h2>
+            <p style={{color:'var(--nimbus-muted)', marginTop:'4px'}}>
+              <strong style={{color:'var(--nimbus-sky)'}}>{segment}</strong>에 대한 ML 모델 기반 액션 순위입니다.
+            </p>
+          </div>
+
+          {/* Hero segment card */}
+          {hero && (
+            <div style={{background:'var(--nimbus-card)', borderRadius:'16px', padding:'24px', border:'1px solid rgba(90,219,255,0.2)', marginBottom:'24px'}}>
+              <div style={{display:'flex', justifyContent:'space-between', alignItems:'center', marginBottom:'16px'}}>
+                <div>
+                  <span className="badge badge-sliding">슬라이딩</span>
+                  <h3 style={{marginTop:'8px', fontSize:'1.2rem'}}>{hero.segment_id}</h3>
+                  <p style={{color:'var(--nimbus-muted)', fontSize:'0.85rem'}}>{segData ? `${segData.cohort} · ${segData.platform} · ${segData.region} · MAU ${(segData.mau/1000).toFixed(0)}K` : ''}</p>
+                </div>
+                <div style={{textAlign:'right'}}>
+                  <div style={{fontSize:'0.75rem', color:'var(--nimbus-muted)'}}>추천 액션</div>
+                  <div style={{fontSize:'1.1rem', fontWeight:700, color:'var(--nimbus-sky)'}}>
+                    {ACTION_LABELS[hero.recommended_action]}
+                  </div>
+                </div>
+              </div>
+
+              {/* Ranking table */}
+              <table style={{width:'100%', borderCollapse:'collapse', fontSize:'0.85rem'}}>
+                <thead>
+                  <tr style={{borderBottom:'1px solid rgba(255,255,255,0.06)'}}>
+                    <th style={{textAlign:'left', padding:'8px', color:'var(--nimbus-muted)'}}>순위</th>
+                    <th style={{textAlign:'left', padding:'8px', color:'var(--nimbus-muted)'}}>액션</th>
+                    <th style={{textAlign:'right', padding:'8px', color:'var(--nimbus-muted)'}}>예상 리프트</th>
+                    <th style={{textAlign:'right', padding:'8px', color:'var(--nimbus-muted)'}}>순가치</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {ranking.map((r, i) => (
+                    <tr key={i} style={{
+                      borderBottom:'1px solid rgba(255,255,255,0.03)',
+                      background: i===0 ? 'rgba(90,219,255,0.05)' : 'transparent'
+                    }}>
+                      <td style={{padding:'10px 8px', fontWeight:700}}>{i===0 ? '🥇' : i===1 ? '🥈' : '🥉'}</td>
+                      <td style={{padding:'10px 8px'}}>
+                        {ACTION_LABELS[r.action_type] || r.action_type}
+                        {i===0 && <span className="badge badge-proven" style={{marginLeft:'8px'}}>추천</span>}
+                      </td>
+                      <td style={{padding:'10px 8px', textAlign:'right', color:'var(--nimbus-sky)'}}>+{((r.conversion_lift || r.predicted_conversion_lift || 0)*100).toFixed(2)}%p</td>
+                      <td style={{padding:'10px 8px', textAlign:'right', fontWeight:600}}>${((r.net_value_usd || 0)/1000).toFixed(0)}K</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+
+              {/* Approve button */}
+              <div style={{marginTop:'24px', display:'flex', gap:'12px', alignItems:'center'}}>
+                <button className="btn-approve" onClick={() => onApprove(hero)}>
+                  ✅ 검증된 변형 배포 승인
+                </button>
+                <span style={{fontSize:'0.8rem', color:'var(--nimbus-muted)'}}>
+                  EXP-0000009 기반 · 예상 +{(hero.predicted_conversion_lift*100).toFixed(2)}%p
+                </span>
+              </div>
+            </div>
+          )}
+        </div>
+      );
+    }
+
+    // =========================================================================
+    // STEP 4: EXECUTION (Lakebase write + live update)
+    // =========================================================================
+    function ExecutionView({ lastDecision }) {
+      const [animPhase, setAnimPhase] = useState(0);
+
+      useEffect(() => {
+        const timers = [
+          setTimeout(() => setAnimPhase(1), 500),
+          setTimeout(() => setAnimPhase(2), 1500),
+          setTimeout(() => setAnimPhase(3), 2500),
+          setTimeout(() => setAnimPhase(4), 3500),
+        ];
+        return () => timers.forEach(clearTimeout);
+      }, []);
+
+      return (
+        <div className="page-enter">
+          <div style={{marginBottom:'24px'}}>
+            <h2 style={{fontSize:'1.5rem', fontWeight:700}}>🚀 실행 완료</h2>
+            <p style={{color:'var(--nimbus-muted)', marginTop:'4px'}}>
+              기능 플래그 결정이 Lakebase에 기록되었습니다.
+            </p>
+          </div>
+
+          <div style={{background:'var(--nimbus-card)', borderRadius:'16px', padding:'32px', border:'1px solid rgba(34,197,94,0.3)'}}>
+            {/* Animated pipeline */}
+            <div style={{display:'flex', alignItems:'center', gap:'16px', marginBottom:'32px'}}>
+              {['승인', 'Lakebase 기록', '제품 반영', 'KPI 업데이트'].map((label, i) => (
+                <React.Fragment key={i}>
+                  <div style={{
+                    padding:'12px 20px', borderRadius:'12px', fontSize:'0.85rem', fontWeight:600,
+                    background: animPhase > i ? 'rgba(34,197,94,0.15)' : 'var(--nimbus-surface)',
+                    color: animPhase > i ? '#22c55e' : 'var(--nimbus-muted)',
+                    border: animPhase > i ? '1px solid rgba(34,197,94,0.3)' : '1px solid rgba(255,255,255,0.06)',
+                    transition: 'all 0.5s ease',
+                    transform: animPhase > i ? 'scale(1.05)' : 'scale(1)'
+                  }}>
+                    {animPhase > i ? '✓ ' : ''}{label}
+                  </div>
+                  {i < 3 && <span style={{color: animPhase > i ? '#22c55e' : 'var(--nimbus-muted)', transition:'color 0.5s'}}>→</span>}
+                </React.Fragment>
+              ))}
+            </div>
+
+            {/* Decision details */}
+            {lastDecision && (
+              <div style={{background:'var(--nimbus-surface)', borderRadius:'12px', padding:'20px'}}>
+                <div style={{display:'grid', gridTemplateColumns:'1fr 1fr', gap:'12px', fontSize:'0.85rem'}}>
+                  <div><span style={{color:'var(--nimbus-muted)'}}>세그먼트:</span> {lastDecision.segment_id}</div>
+                  <div><span style={{color:'var(--nimbus-muted)'}}>액션:</span> {lastDecision.action_type}</div>
+                  <div><span style={{color:'var(--nimbus-muted)'}}>예상 리프트:</span> +{(lastDecision.predicted_conversion_lift*100).toFixed(2)}%p</div>
+                  <div><span style={{color:'var(--nimbus-muted)'}}>승인자:</span> {lastDecision.approved_by}</div>
+                  <div><span style={{color:'var(--nimbus-muted)'}}>시각:</span> {new Date(lastDecision.decided_at).toLocaleTimeString('ko-KR')}</div>
+                  <div><span style={{color:'var(--nimbus-muted)'}}>상태:</span> {animPhase >= 4 ? <span className="badge badge-proven">✅ 배포 완료</span> : <span className="badge badge-shipping">배포 중...</span>}</div>
+                </div>
+              </div>
+            )}
+
+            {/* 🎉 Dramatic conversion lift celebration */}
+            {animPhase >= 4 && lastDecision && (
+              <div style={{marginTop:'32px', position:'relative', overflow:'hidden', borderRadius:'16px', background:'linear-gradient(135deg, rgba(0,255,136,0.08), rgba(90,219,255,0.05))', border:'1px solid rgba(0,255,136,0.3)', padding:'36px', animation:'slideIn 0.6s cubic-bezier(0.16,1,0.3,1)'}}>
+                {/* Glow background pulse */}
+                <div style={{position:'absolute', top:'-50%', left:'-50%', width:'200%', height:'200%', background:'radial-gradient(circle at center, rgba(0,255,136,0.12) 0%, transparent 60%)', animation:'pulse 2s ease infinite'}} />
+                
+                {/* Burst rings */}
+                {[0, 1, 2].map(r => (
+                  <div key={r} style={{
+                    position:'absolute', top:'50%', left:'50%', width:'120px', height:'120px',
+                    borderRadius:'50%', border:'2px solid rgba(0,255,136,0.3)',
+                    transform:'translate(-50%,-50%)', animation:`burstRing 1.5s ease-out ${r*0.3}s infinite`
+                  }} />
+                ))}
+                
+                {/* Confetti particles */}
+                {[...Array(20)].map((_, i) => (
+                  <div key={i} style={{
+                    position:'absolute',
+                    width: `${5 + Math.random()*8}px`,
+                    height: `${5 + Math.random()*8}px`,
+                    borderRadius: Math.random() > 0.5 ? '50%' : '2px',
+                    background: ['var(--nimbus-neon)','var(--nimbus-sky)','var(--nimbus-amber)','#FF6B6B','#a78bfa'][i%5],
+                    top: `${Math.random()*60}%`,
+                    left: `${Math.random()*100}%`,
+                    opacity: 0.8,
+                    animation: `confettiFall ${1.5+Math.random()*1.5}s ease-in ${i*0.06}s infinite`
+                  }} />
+                ))}
+
+                <div style={{position:'relative', textAlign:'center'}}>
+                  {/* Big arrow jump up */}
+                  <div style={{fontSize:'4rem', animation:'jumpUp 1s cubic-bezier(0.16,1,0.3,1) 0.3s both', marginBottom:'12px', filter:'drop-shadow(0 0 20px rgba(0,255,136,0.6))'}}>
+                    📈
+                  </div>
+                  
+                  {/* Before → After conversion rate */}
+                  <div style={{display:'flex', alignItems:'center', justifyContent:'center', gap:'24px', marginBottom:'20px'}}>
+                    <div style={{textAlign:'center'}}>
+                      <div style={{fontSize:'0.72rem', color:'var(--nimbus-muted)', marginBottom:'4px'}}>현재 전환율</div>
+                      <div style={{fontSize:'1.8rem', fontWeight:700, color:'var(--nimbus-red)', textDecoration:'line-through', opacity:0.5}}>
+                        {((lastDecision.current_conversion||0.028)*100).toFixed(1)}%
+                      </div>
+                    </div>
+                    <div style={{fontSize:'2.5rem', animation:'jumpUp 0.8s cubic-bezier(0.16,1,0.3,1) 0.5s both', color:'var(--nimbus-neon)', filter:'drop-shadow(0 0 12px rgba(0,255,136,0.5))'}}>➡️</div>
+                    <div style={{textAlign:'center'}}>
+                      <div style={{fontSize:'0.72rem', color:'var(--nimbus-neon)', marginBottom:'4px', fontWeight:600}}>예상 전환율</div>
+                      <div style={{fontSize:'2.6rem', fontWeight:800, color:'var(--nimbus-neon)', animation:'numberCountUp 1s cubic-bezier(0.16,1,0.3,1) 0.7s both, glowGreenBold 2s ease infinite 1.5s', textShadow:'0 0 24px rgba(0,255,136,0.6)'}}>
+                        {(((lastDecision.current_conversion||0.028) + lastDecision.predicted_conversion_lift)*100).toFixed(1)}%
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Conversion meter bar */}
+                  <div style={{maxWidth:'400px', margin:'0 auto 20px'}}>
+                    <div style={{display:'flex', justifyContent:'space-between', fontSize:'0.7rem', color:'var(--nimbus-muted)', marginBottom:'6px'}}>
+                      <span>0%</span><span>전환율 개선 효과</span><span>5%</span>
+                    </div>
+                    <div style={{height:'12px', background:'var(--nimbus-surface)', borderRadius:'6px', overflow:'hidden', border:'1px solid rgba(255,255,255,0.05)'}}>
+                      <div style={{
+                        height:'100%',
+                        background:'linear-gradient(90deg, var(--nimbus-red), var(--nimbus-amber), var(--nimbus-neon))',
+                        borderRadius:'6px',
+                        width:`${Math.min(100, ((lastDecision.current_conversion||0.028) + lastDecision.predicted_conversion_lift)*100 / 5 * 100)}%`,
+                        transition:'width 1.5s cubic-bezier(0.16,1,0.3,1) 0.8s',
+                        boxShadow:'0 0 16px rgba(0,255,136,0.5)'
+                      }} />
+                    </div>
+                  </div>
+
+                  {/* Lift badge */}
+                  <div style={{display:'inline-flex', alignItems:'center', gap:'8px', background:'rgba(0,255,136,0.15)', borderRadius:'30px', padding:'12px 28px', border:'1px solid rgba(0,255,136,0.3)', animation:'bounceBold 0.6s cubic-bezier(0.16,1,0.3,1) 1s both', boxShadow:'0 0 30px rgba(0,255,136,0.2)'}}>
+                    <span style={{fontSize:'1.5rem'}}>🚀</span>
+                    <span style={{fontSize:'1.3rem', fontWeight:800, color:'var(--nimbus-neon)'}}>+{(lastDecision.predicted_conversion_lift*100).toFixed(2)}%p 리프트</span>
+                  </div>
+
+                  {/* Impact text */}
+                  <div style={{marginTop:'18px', fontSize:'0.88rem', color:'var(--nimbus-muted)', animation:'slideIn 0.5s ease 1.2s both'}}>
+                    🌟 {lastDecision.segment_id}의 <strong style={{color:'#fff'}}>MAU {((lastDecision.mau||420000)/1000).toFixed(0)}K</strong> 사용자에게 즉시 적용됩니다
+                  </div>
+
+                  {/* Revenue impact */}
+                  <div style={{marginTop:'8px', fontSize:'0.8rem', color:'var(--nimbus-amber)', animation:'slideIn 0.5s ease 1.4s both'}}>
+                    💰 연간 예상 매출 증가: <strong style={{color:'var(--nimbus-amber)'}}>${(((lastDecision.mau||420000) * lastDecision.predicted_conversion_lift * 89.2)/1000).toFixed(0)}K</strong>
+                  </div>
+                </div>
+              </div>
+            )}
+          </div>
+        </div>
+      );
+    }
+
+    // =========================================================================
+    // STEP 5: GOVERNANCE (AI Gateway)
+    // =========================================================================
+    function GovernanceView() {
+      const [slackSent, setSlackSent] = useState(false);
+      const [animPhaseGov, setAnimPhaseGov] = useState(0);
+
+      useEffect(() => {
+        const t1 = setTimeout(() => setAnimPhaseGov(1), 300);
+        const t2 = setTimeout(() => setAnimPhaseGov(2), 800);
+        const t3 = setTimeout(() => setAnimPhaseGov(3), 1400);
+        return () => { clearTimeout(t1); clearTimeout(t2); clearTimeout(t3); };
+      }, []);
+
+      const USAGE_DATA = [
+        { user:'jordan.cole', role:'PM', calls:847, tokens:124500, cost:12.45, trend:'+23%', status:'normal' },
+        { user:'alex.kim', role:'Data Eng', calls:623, tokens:98200, cost:9.82, trend:'+8%', status:'normal' },
+        { user:'soyeon.park', role:'ML Eng', calls:1204, tokens:289000, cost:28.90, trend:'+67%', status:'warning' },
+        { user:'dev.bot', role:'CI/CD', calls:2156, tokens:412000, cost:41.20, trend:'+142%', status:'critical' },
+        { user:'minjun.lee', role:'Analyst', calls:234, tokens:45600, cost:4.56, trend:'-5%', status:'normal' },
+      ];
+
+      const MODEL_USAGE = [
+        { model:'claude-sonnet-4', calls:3890, pct:68, color:'var(--nimbus-sky)' },
+        { model:'claude-haiku-4', calls:1240, pct:22, color:'var(--nimbus-neon)' },
+        { model:'claude-opus-4', calls:580, pct:10, color:'var(--nimbus-amber)' },
+      ];
+
+      const handleSlackWarning = (user) => {
+        setSlackSent(user);
+        setTimeout(() => setSlackSent(false), 3000);
+      };
+
+      return (
+        <div className="page-enter">
+          <div style={{marginBottom:'24px'}}>
+            <h2 style={{fontSize:'1.5rem', fontWeight:700}}>🛡️ 거버넌스된 AI</h2>
+            <p style={{color:'var(--nimbus-muted)', marginTop:'4px'}}>
+              모든 어시스턴트 호출이 Unity AI Gateway를 통과합니다. 실시간 사용량 모니터링.
+            </p>
+          </div>
+
+          {/* Budget & Guardrail cards */}
+          <div style={{display:'grid', gridTemplateColumns:'repeat(3,1fr)', gap:'16px', marginBottom:'24px'}}>
+            {[
+              { icon:'💰', title:'월 예산 상한', value:'$2,400', sub:'$96.93 사용 (4.0%)', barPct:4, barColor:'var(--nimbus-neon)' },
+              { icon:'🛡️', title:'PII 가드레일', value:'147회', sub:'이번 달 마스킹 적용', barPct:100, barColor:'var(--nimbus-sky)' },
+              { icon:'⚡', title:'레이트 리밋', value:'40/min', sub:'사용자당 분당 상한', barPct:68, barColor:'var(--nimbus-amber)' },
+            ].map((card, i) => (
+              <div key={i} className="kpi-card" style={{animation: `slideIn 0.5s ease ${i*0.12}s both`}}>
+                <div style={{display:'flex', justifyContent:'space-between', alignItems:'center'}}>
+                  <span style={{fontSize:'1.5rem'}}>{card.icon}</span>
+                  <span style={{fontSize:'0.7rem', color:'var(--nimbus-muted)'}}>{card.sub}</span>
+                </div>
+                <h3 style={{fontSize:'0.85rem', fontWeight:600, marginTop:'8px', color:'var(--nimbus-muted)'}}>{card.title}</h3>
+                <div className="kpi-value" style={{fontSize:'1.8rem'}}>{card.value}</div>
+                <div style={{height:'4px', background:'var(--nimbus-surface)', borderRadius:'2px', marginTop:'12px', overflow:'hidden'}}>
+                  <div style={{height:'100%', width:`${card.barPct}%`, background:card.barColor, borderRadius:'2px', animation:'shimmer 2s ease infinite', transition:'width 1s ease'}} />
+                </div>
+              </div>
+            ))}
+          </div>
+
+          {/* Model usage breakdown */}
+          <div style={{background:'var(--nimbus-card)', borderRadius:'16px', padding:'24px', border:'1px solid rgba(255,255,255,0.06)', marginBottom:'20px'}}>
+            <h3 style={{fontSize:'1rem', fontWeight:700, marginBottom:'16px'}}>📊 모델별 사용량</h3>
+            <div style={{display:'flex', gap:'12px', marginBottom:'16px'}}>
+              {MODEL_USAGE.map((m, i) => (
+                <div key={i} style={{flex:m.pct, animation: `slideIn 0.6s ease ${i*0.2}s both`}}>
+                  <div style={{height:'32px', background:m.color, borderRadius:'8px', display:'flex', alignItems:'center', justifyContent:'center', fontSize:'0.75rem', fontWeight:700, color:'#000', boxShadow:`0 0 20px ${m.color}40`}}>
+                    {m.pct}%
+                  </div>
+                  <div style={{marginTop:'6px', fontSize:'0.75rem', color:'var(--nimbus-muted)', textAlign:'center'}}>{m.model}</div>
+                  <div style={{fontSize:'0.7rem', color:'var(--nimbus-muted)', textAlign:'center'}}>{m.calls.toLocaleString()} calls</div>
+                </div>
+              ))}
+            </div>
+          </div>
+
+          {/* User usage table with Slack warning */}
+          <div style={{background:'var(--nimbus-card)', borderRadius:'16px', padding:'24px', border:'1px solid rgba(255,255,255,0.06)'}}>
+            <div style={{display:'flex', justifyContent:'space-between', alignItems:'center', marginBottom:'16px'}}>
+              <h3 style={{fontSize:'1rem', fontWeight:700}}>👥 구성원 사용량 랜킹</h3>
+              <span style={{fontSize:'0.75rem', color:'var(--nimbus-muted)'}}>2026년 8월 누적</span>
+            </div>
+            <table style={{width:'100%', borderCollapse:'collapse', fontSize:'0.82rem'}}>
+              <thead>
+                <tr style={{borderBottom:'1px solid rgba(255,255,255,0.06)'}}>
+                  <th style={{textAlign:'left', padding:'8px', color:'var(--nimbus-muted)', fontWeight:600}}>사용자</th>
+                  <th style={{textAlign:'right', padding:'8px', color:'var(--nimbus-muted)', fontWeight:600}}>호출</th>
+                  <th style={{textAlign:'right', padding:'8px', color:'var(--nimbus-muted)', fontWeight:600}}>토큰</th>
+                  <th style={{textAlign:'right', padding:'8px', color:'var(--nimbus-muted)', fontWeight:600}}>비용</th>
+                  <th style={{textAlign:'center', padding:'8px', color:'var(--nimbus-muted)', fontWeight:600}}>추세</th>
+                  <th style={{textAlign:'center', padding:'8px', color:'var(--nimbus-muted)', fontWeight:600}}>액션</th>
+                </tr>
+              </thead>
+              <tbody>
+                {USAGE_DATA.map((u, i) => (
+                  <tr key={i} style={{
+                    borderBottom:'1px solid rgba(255,255,255,0.03)',
+                    animation: `dropIn 0.5s ease ${i*0.1}s both`,
+                    background: u.status==='critical' ? 'rgba(229,72,77,0.08)' : u.status==='warning' ? 'rgba(255,176,32,0.05)' : 'transparent'
+                  }}>
+                    <td style={{padding:'10px 8px'}}>
+                      <div style={{fontWeight:600}}>{u.user}</div>
+                      <div style={{fontSize:'0.7rem', color:'var(--nimbus-muted)'}}>{u.role}</div>
+                    </td>
+                    <td style={{padding:'10px 8px', textAlign:'right'}}>{u.calls.toLocaleString()}</td>
+                    <td style={{padding:'10px 8px', textAlign:'right'}}>{(u.tokens/1000).toFixed(0)}K</td>
+                    <td style={{padding:'10px 8px', textAlign:'right', fontWeight:600}}>${u.cost.toFixed(2)}</td>
+                    <td style={{padding:'10px 8px', textAlign:'center'}}>
+                      <span style={{color: u.trend.startsWith('+') && parseInt(u.trend)>50 ? 'var(--nimbus-red)' : u.trend.startsWith('+') ? 'var(--nimbus-amber)' : 'var(--nimbus-neon)', fontWeight:700}}>
+                        {u.trend}
+                      </span>
+                    </td>
+                    <td style={{padding:'10px 8px', textAlign:'center'}}>
+                      {(u.status==='warning' || u.status==='critical') && (
+                        <button onClick={() => handleSlackWarning(u.user)} style={{
+                          background: u.status==='critical' ? 'rgba(229,72,77,0.2)' : 'rgba(255,176,32,0.2)',
+                          border: `1px solid ${u.status==='critical' ? 'var(--nimbus-red)' : 'var(--nimbus-amber)'}`,
+                          color: u.status==='critical' ? 'var(--nimbus-red)' : 'var(--nimbus-amber)',
+                          borderRadius:'8px', padding:'4px 10px', fontSize:'0.72rem', fontWeight:600, cursor:'pointer',
+                          animation: u.status==='critical' ? 'glowBold 2s infinite' : 'none'
+                        }}>
+                          ⚠️ Slack 경고
+                        </button>
+                      )}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+
+            {/* Slack notification toast */}
+            {slackSent && (
+              <div style={{
+                position:'fixed', bottom:'100px', right:'40px', background:'#1a1d21',
+                border:'1px solid #4a154b', borderRadius:'12px', padding:'16px 24px',
+                boxShadow:'0 20px 60px rgba(74,21,75,0.4), 0 0 30px rgba(74,21,75,0.2)',
+                animation:'onboardPop 0.5s ease', zIndex:9000, maxWidth:'320px'
+              }}>
+                <div style={{display:'flex', alignItems:'center', gap:'10px', marginBottom:'8px'}}>
+                  <img src="https://cdn.simpleicons.org/slack/E01E5A" width="20" height="20" alt="slack" />
+                  <span style={{fontWeight:700, fontSize:'0.85rem'}}>Slack 경고 전송됨</span>
+                </div>
+                <div style={{fontSize:'0.78rem', color:'var(--nimbus-muted)', lineHeight:'1.5'}}>
+                  <strong>#{slackSent}</strong>님에게 AI 사용량 경고 DM을 보냈습니다.<br/>
+                  "예산 상한 80% 도달. 불필요한 호출을 줄여주세요."
+                </div>
+              </div>
+            )}
+          </div>
+
+          {/* Scale-to-zero */}
+          <div style={{marginTop:'20px', background:'var(--nimbus-card)', borderRadius:'16px', padding:'24px', border:'1px solid rgba(255,255,255,0.06)'}}>
+            <h3 style={{fontSize:'1rem', fontWeight:700, marginBottom:'16px'}}>🎯 제로 스케일 아키텍처</h3>
+            <div style={{display:'flex', alignItems:'center', gap:'24px', fontSize:'0.85rem'}}>
+              <div style={{flex:1}}>
+                <div style={{height:'8px', background:'var(--nimbus-surface)', borderRadius:'4px', overflow:'hidden'}}>
+                  <div style={{height:'100%', width:'12%', background:'linear-gradient(90deg, var(--nimbus-sky), var(--nimbus-blue))', borderRadius:'4px', animation:'pulse 2s infinite'}} />
+                </div>
+                <div style={{marginTop:'8px', color:'var(--nimbus-muted)'}}>유휴 시: 컴퓨팅 비용 $0 (Lakebase + App 제로 스케일)</div>
+              </div>
+              <div style={{padding:'12px 20px', background:'rgba(0,255,136,0.1)', borderRadius:'12px', color:'var(--nimbus-neon)', fontWeight:600, animation:'pulse 3s infinite'}}>
+                🟢 Active
+              </div>
+            </div>
+          </div>
+        </div>
+      );
+    }
+
+    // =========================================================================
+    // MAIN APP
+    // =========================================================================
+    function App() {
+      const [showOnboarding, setShowOnboarding] = useState(true);
+      const [currentStep, setCurrentStep] = useState(0);
+      const [selectedSegment, setSelectedSegment] = useState(null);
+      const [segments, setSegments] = useState([]);
+      const [kpis, setKpis] = useState({});
+      const [recommendations, setRecommendations] = useState([]);
+      const [decisions, setDecisions] = useState([]);
+      const [lastDecision, setLastDecision] = useState(null);
+
+      // Fetch data on mount
+      useEffect(() => {
+        fetch('/api/segments').then(r=>r.json()).then(d => setSegments(d.segments||[]));
+        fetch('/api/kpis').then(r=>r.json()).then(d => setKpis(d.kpis||{}));
+        fetch('/api/recommendations').then(r=>r.json()).then(d => setRecommendations(d.recommendations||[]));
+      }, []);
+
+      const handleApprove = async (rec) => {
+        const res = await fetch('/api/decisions', {
+          method: 'POST',
+          headers: {'Content-Type':'application/json'},
+          body: JSON.stringify({
+            segment_id: rec.segment_id,
+            action_type: rec.recommended_action,
+            predicted_conversion_lift: rec.predicted_conversion_lift,
+            predicted_net_value_usd: rec.predicted_net_value_usd,
+            drafted_note: `EXP-0000009 기반 ${rec.recommended_action} 배포. 예상 +${(rec.predicted_conversion_lift*100).toFixed(2)}%p 리프트.`,
+          })
+        });
+        const data = await res.json();
+        setLastDecision(data.decision);
+        setDecisions(prev => [...prev, data.decision]);
+
+        // BOLD Confetti burst — 3-wave explosion!
+        confetti({ particleCount: 200, spread: 100, origin: {y: 0.6}, colors: ['#5ADBFF','#00FF88','#FFB020','#E5484D'] });
+        setTimeout(() => confetti({ particleCount: 100, spread: 140, origin: {y: 0.5, x: 0.3}, colors: ['#094074','#5ADBFF','#22c55e'] }), 300);
+        setTimeout(() => confetti({ particleCount: 100, spread: 140, origin: {y: 0.5, x: 0.7}, colors: ['#FFB020','#00FF88','#E5484D'] }), 600);
+
+        // Auto-advance to step 4
+        setTimeout(() => setCurrentStep(3), 1000);
+      };
+
+      const renderStep = () => {
+        switch(currentStep) {
+          case 0: return <GrowthDeskView segments={segments} kpis={kpis} onSelectSegment={(segId) => { setSelectedSegment(segId); setCurrentStep(1); }} />;
+          case 1: return <DiagnosisView segment={selectedSegment || 'SEG-0000214'} segments={segments} />;
+          case 2: return <RecommendationsView recommendations={recommendations} segment={selectedSegment || 'SEG-0000214'} segments={segments} onApprove={handleApprove} />;
+          case 3: return <ExecutionView lastDecision={lastDecision} />;
+          case 4: return <GovernanceView />;
+          default: return <GrowthDeskView segments={segments} kpis={kpis} onSelectSegment={() => {}} />;
+        }
+      };
+
+      return (
+        <>
+          {showOnboarding && <OnboardingOverlay onComplete={() => setShowOnboarding(false)} />}
+
+          <div style={{display:'flex', minHeight:'100vh'}}>
+            <Sidebar currentStep={currentStep} onStepClick={setCurrentStep} decisions={decisions} />
+
+            <main style={{flex:1, padding:'32px 40px', overflow:'auto'}}>
+              {/* Step description banner */}
+              <div style={{
+                background:'var(--nimbus-surface)', borderRadius:'12px', padding:'16px 20px',
+                marginBottom:'24px', borderLeft:'3px solid var(--nimbus-sky)',
+                display:'flex', alignItems:'center', gap:'12px'
+              }}>
+                <span style={{fontSize:'1.5rem'}}>{DEMO_STEPS[currentStep].icon}</span>
+                <div>
+                  <div style={{fontWeight:700, fontSize:'0.95rem'}}>
+                    단계 {currentStep+1}: {DEMO_STEPS[currentStep].title}
+                  </div>
+                  <div style={{fontSize:'0.8rem', color:'var(--nimbus-muted)', marginTop:'2px'}}>
+                    {DEMO_STEPS[currentStep].desc}
+                  </div>
+                </div>
+              </div>
+
+              {renderStep()}
+            </main>
+          </div>
+
+          {/* BOLD Floating particles — 20 particles for dramatic effect */}
+          {[...Array(20)].map((_, i) => (
+            <div key={i} className="particle" style={{
+              left: `${Math.random()*100}%`,
+              top: `${Math.random()*100}%`,
+              animationDelay: `${Math.random()*5}s`,
+              animationDuration: `${6+Math.random()*6}s`
+            }} />
+          ))}
+        </>
+      );
+    }
+
+    ReactDOM.createRoot(document.getElementById('root')).render(<App />);
+  </script>
+</body>
+</html>

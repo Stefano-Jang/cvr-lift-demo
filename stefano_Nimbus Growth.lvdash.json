@@ -1,0 +1,1209 @@
+{
+  "datasets": [
+    {
+      "name": "ds_conv",
+      "displayName": "ds_conv",
+      "queryLines": [
+        "SELECT\n",
+        "  cohort,\n",
+        "  platform,\n",
+        "  conv_band,\n",
+        "  region,\n",
+        "  MEASURE(`conversion_at_risk`) AS conversion_at_risk_usd,\n",
+        "  MEASURE(`total_mau`) AS total_mau,\n",
+        "  MEASURE(`avg_conversion`) AS avg_conversion,\n",
+        "  MEASURE(`sliding_count`) AS sliding_count,\n",
+        "  MEASURE(`atrisk_count`) AS atrisk_count,\n",
+        "  MEASURE(`segment_count`) AS segment_count\n",
+        "FROM\n",
+        "  fy27_techsummit_nimbus_catalog.stefano.mv_segment_conv\n",
+        "GROUP BY\n",
+        "  ALL"
+      ]
+    },
+    {
+      "name": "ds_segments",
+      "displayName": "ds_segments",
+      "queryLines": [
+        "SELECT\n",
+        "  segment_id,\n",
+        "  cohort,\n",
+        "  platform,\n",
+        "  region,\n",
+        "  conv_band,\n",
+        "  conversion_rate,\n",
+        "  conversion_drop,\n",
+        "  mau,\n",
+        "  conversion_at_risk_usd\n",
+        "FROM\n",
+        "  fy27_techsummit_nimbus_catalog.stefano.gold_segment_position"
+      ]
+    },
+    {
+      "name": "ds_actions",
+      "displayName": "ds_actions",
+      "queryLines": [
+        "SELECT\n",
+        "  segment_id,\n",
+        "  recommended_action,\n",
+        "  predicted_conversion_lift,\n",
+        "  predicted_net_value_usd\n",
+        "FROM\n",
+        "  fy27_techsummit_nimbus_catalog.stefano.gold_action_recommendations"
+      ]
+    }
+  ],
+  "relationshipGraphs": [
+    {
+      "sources": [
+        {
+          "name": "ds_conv",
+          "datasetName": "ds_conv"
+        },
+        {
+          "name": "ds_segments",
+          "datasetName": "ds_segments"
+        },
+        {
+          "name": "ds_actions",
+          "datasetName": "ds_actions"
+        }
+      ],
+      "relationships": [
+        {
+          "name": "relationship_0",
+          "from": "ds_actions",
+          "to": "ds_segments",
+          "on": "`ds_actions`.`segment_id` = `ds_segments`.`segment_id`",
+          "cardinality": "CARDINALITY_MANY_TO_ONE"
+        }
+      ]
+    }
+  ],
+  "pages": [
+    {
+      "name": "12fe2b06",
+      "displayName": "성장",
+      "layout": [
+        {
+          "widget": {
+            "name": "title",
+            "multilineTextboxSpec": {
+              "lines": [
+                "## Nimbus 성장\n",
+                "체크아웃 플로우 변경이 ~3주 전에 불균등하게 적용되었습니다 — Android/Gen-Z 코호트 클러스터가 전환율 하락(빨강) 중이며 iOS는 안정적입니다. 이 대시보드는 위험에 처한 전환 매출과 수정 방안을 추적합니다."
+              ]
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 0,
+            "width": 12,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "kpi_at_risk",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "fields": [
+                    {
+                      "name": "sum(ds_conv__conversion_at_risk_usd)",
+                      "expression": "SUM(`ds_conv`.`conversion_at_risk_usd`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "frame": {
+                "showTitle": true,
+                "title": "위험 전환 매출"
+              },
+              "version": 2,
+              "style": {
+                "fontColor": {
+                  "light": "#E5484D",
+                  "dark": "#E5484D"
+                }
+              },
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "sum(ds_conv__conversion_at_risk_usd)",
+                  "rowNumber": 0,
+                  "format": {
+                    "type": "number-currency",
+                    "currencyCode": "USD",
+                    "abbreviation": "compact"
+                  }
+                }
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 2,
+            "width": 3,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "kpi_sliding",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "fields": [
+                    {
+                      "name": "sum(ds_conv__sliding_count)",
+                      "expression": "SUM(`ds_conv`.`sliding_count`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "frame": {
+                "showTitle": true,
+                "title": "슬라이딩 세그먼트"
+              },
+              "version": 2,
+              "style": {
+                "fontColor": {
+                  "light": "#E5484D",
+                  "dark": "#E5484D"
+                }
+              },
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "sum(ds_conv__sliding_count)",
+                  "rowNumber": 0,
+                  "format": {
+                    "type": "number-plain",
+                    "abbreviation": "compact"
+                  }
+                }
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            }
+          },
+          "position": {
+            "x": 3,
+            "y": 2,
+            "width": 3,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "kpi_avgconv",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "fields": [
+                    {
+                      "name": "avg(ds_conv__avg_conversion)",
+                      "expression": "AVG(`ds_conv`.`avg_conversion`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "frame": {
+                "showTitle": true,
+                "title": "평균 전환율"
+              },
+              "version": 2,
+              "style": {
+                "fontColor": {
+                  "light": "#3C6997",
+                  "dark": "#3C6997"
+                }
+              },
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "avg(ds_conv__avg_conversion)",
+                  "rowNumber": 0,
+                  "format": {
+                    "type": "number-percent",
+                    "decimalPlaces": {
+                      "type": "exact",
+                      "places": 2
+                    }
+                  }
+                }
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            }
+          },
+          "position": {
+            "x": 9,
+            "y": 2,
+            "width": 3,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "bar_sliding_platform",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "fields": [
+                    {
+                      "name": "ds_conv__conv_band",
+                      "expression": "`ds_conv`.`conv_band`"
+                    },
+                    {
+                      "name": "ds_conv__platform",
+                      "expression": "`ds_conv`.`platform`"
+                    },
+                    {
+                      "name": "sum(ds_conv__sliding_count)",
+                      "expression": "SUM(`ds_conv`.`sliding_count`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "frame": {
+                "showTitle": true,
+                "title": "플랫폼별 슬라이딩 세그먼트"
+              },
+              "version": 3,
+              "mark": {
+                "layout": "group"
+              },
+              "widgetType": "bar",
+              "encodings": {
+                "x": {
+                  "fieldName": "ds_conv__platform",
+                  "scale": {
+                    "type": "categorical"
+                  }
+                },
+                "y": {
+                  "fieldName": "sum(ds_conv__sliding_count)",
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                },
+                "color": {
+                  "fieldName": "ds_conv__conv_band",
+                  "scale": {
+                    "type": "categorical"
+                  }
+                }
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 9,
+            "width": 6,
+            "height": 5
+          }
+        },
+        {
+          "widget": {
+            "name": "bar_risk_cohort",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "fields": [
+                    {
+                      "name": "sum(ds_conv__conversion_at_risk_usd)",
+                      "expression": "SUM(`ds_conv`.`conversion_at_risk_usd`)"
+                    },
+                    {
+                      "name": "ds_conv__cohort",
+                      "expression": "`ds_conv`.`cohort`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "frame": {
+                "showTitle": true,
+                "title": "코호트별 위험 전환 매출"
+              },
+              "version": 3,
+              "widgetType": "bar",
+              "encodings": {
+                "x": {
+                  "fieldName": "sum(ds_conv__conversion_at_risk_usd)",
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                },
+                "y": {
+                  "fieldName": "ds_conv__cohort",
+                  "scale": {
+                    "type": "categorical"
+                  }
+                }
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            }
+          },
+          "position": {
+            "x": 6,
+            "y": 9,
+            "width": 6,
+            "height": 5
+          }
+        },
+        {
+          "widget": {
+            "name": "scatter_conv_vs_mau",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "fields": [
+                    {
+                      "name": "ds_segments__conv_band",
+                      "expression": "`ds_segments`.`conv_band`"
+                    },
+                    {
+                      "name": "ds_segments__segment_id",
+                      "expression": "`ds_segments`.`segment_id`"
+                    },
+                    {
+                      "name": "ds_segments__cohort",
+                      "expression": "`ds_segments`.`cohort`"
+                    },
+                    {
+                      "name": "ds_segments__platform",
+                      "expression": "`ds_segments`.`platform`"
+                    },
+                    {
+                      "name": "ds_segments__conversion_drop",
+                      "expression": "`ds_segments`.`conversion_drop`"
+                    },
+                    {
+                      "name": "ds_segments__mau",
+                      "expression": "`ds_segments`.`mau`"
+                    },
+                    {
+                      "name": "ds_segments__conversion_rate",
+                      "expression": "`ds_segments`.`conversion_rate`"
+                    }
+                  ],
+                  "filters": [
+                    {
+                      "expression": "`ds_segments`.`conv_band` != 'healthy' OR rand() < 0.3"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "frame": {
+                "showTitle": true,
+                "title": "전환율 vs 코호트 규모 (MAU)"
+              },
+              "version": 3,
+              "widgetType": "scatter",
+              "encodings": {
+                "x": {
+                  "fieldName": "ds_segments__mau",
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                },
+                "y": {
+                  "fieldName": "ds_segments__conversion_rate",
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                },
+                "color": {
+                  "fieldName": "ds_segments__conv_band",
+                  "scale": {
+                    "type": "categorical"
+                  }
+                },
+                "size": {
+                  "fieldName": "ds_segments__mau",
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                },
+                "extra": [
+                  {
+                    "fieldName": "ds_segments__segment_id"
+                  },
+                  {
+                    "fieldName": "ds_segments__cohort"
+                  },
+                  {
+                    "fieldName": "ds_segments__platform"
+                  },
+                  {
+                    "fieldName": "ds_segments__conversion_drop"
+                  }
+                ]
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 4,
+            "width": 12,
+            "height": 5
+          }
+        },
+        {
+          "widget": {
+            "name": "kpi_mau2",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "fields": [
+                    {
+                      "name": "sum(ds_conv__total_mau)",
+                      "expression": "SUM(`ds_conv`.`total_mau`)"
+                    }
+                  ],
+                  "filters": [
+                    {
+                      "expression": "`ds_conv`.`conv_band` IN ('sliding')"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "frame": {
+                "showTitle": true,
+                "title": "위험 MAU"
+              },
+              "style": {
+                "fontColor": {
+                  "light": "#FFB020",
+                  "dark": "#FFB020"
+                }
+              },
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "sum(ds_conv__total_mau)",
+                  "rowNumber": 0,
+                  "format": {
+                    "type": "number-plain",
+                    "abbreviation": "compact"
+                  }
+                }
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            }
+          },
+          "position": {
+            "x": 6,
+            "y": 2,
+            "width": 3,
+            "height": 2
+          }
+        }
+      ],
+      "pageType": "PAGE_TYPE_CANVAS",
+      "layoutVersion": "GRID_V1"
+    },
+    {
+      "name": "global_filters",
+      "displayName": "Global Filters",
+      "layout": [
+        {
+          "widget": {
+            "name": "filter_cohort",
+            "queries": [
+              {
+                "name": "_ds_conv__cohort",
+                "query": {
+                  "fields": [
+                    {
+                      "name": "ds_conv__cohort",
+                      "expression": "`ds_conv`.`cohort`"
+                    },
+                    {
+                      "name": "ds_conv__cohort_associativity",
+                      "expression": "COUNT_IF(`associative_filter_predicate_group`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "_ds_segments__cohort",
+                "query": {
+                  "fields": [
+                    {
+                      "name": "ds_segments__cohort",
+                      "expression": "`ds_segments`.`cohort`"
+                    },
+                    {
+                      "name": "ds_segments__cohort_associativity",
+                      "expression": "COUNT_IF(`associative_filter_predicate_group`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "frame": {
+                "showTitle": true,
+                "title": "코호트"
+              },
+              "widgetType": "filter-multi-select",
+              "encodings": {
+                "fields": [
+                  {
+                    "fieldName": "ds_conv__cohort",
+                    "queryName": "_ds_conv__cohort"
+                  },
+                  {
+                    "fieldName": "ds_segments__cohort",
+                    "queryName": "_ds_segments__cohort"
+                  }
+                ]
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 0,
+            "width": 4,
+            "height": 3
+          }
+        },
+        {
+          "widget": {
+            "name": "filter_platform",
+            "queries": [
+              {
+                "name": "_ds_conv__platform",
+                "query": {
+                  "fields": [
+                    {
+                      "name": "ds_conv__platform",
+                      "expression": "`ds_conv`.`platform`"
+                    },
+                    {
+                      "name": "ds_conv__platform_associativity",
+                      "expression": "COUNT_IF(`associative_filter_predicate_group`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "_ds_segments__platform",
+                "query": {
+                  "fields": [
+                    {
+                      "name": "ds_segments__platform",
+                      "expression": "`ds_segments`.`platform`"
+                    },
+                    {
+                      "name": "ds_segments__platform_associativity",
+                      "expression": "COUNT_IF(`associative_filter_predicate_group`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "frame": {
+                "showTitle": true,
+                "title": "플랫폼"
+              },
+              "widgetType": "filter-multi-select",
+              "encodings": {
+                "fields": [
+                  {
+                    "fieldName": "ds_conv__platform",
+                    "queryName": "_ds_conv__platform"
+                  },
+                  {
+                    "fieldName": "ds_segments__platform",
+                    "queryName": "_ds_segments__platform"
+                  }
+                ]
+              }
+            }
+          },
+          "position": {
+            "x": 4,
+            "y": 0,
+            "width": 4,
+            "height": 3
+          }
+        },
+        {
+          "widget": {
+            "name": "filter_conv_band",
+            "queries": [
+              {
+                "name": "_ds_conv__conv_band",
+                "query": {
+                  "fields": [
+                    {
+                      "name": "ds_conv__conv_band",
+                      "expression": "`ds_conv`.`conv_band`"
+                    },
+                    {
+                      "name": "ds_conv__conv_band_associativity",
+                      "expression": "COUNT_IF(`associative_filter_predicate_group`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "_ds_segments__conv_band",
+                "query": {
+                  "fields": [
+                    {
+                      "name": "ds_segments__conv_band",
+                      "expression": "`ds_segments`.`conv_band`"
+                    },
+                    {
+                      "name": "ds_segments__conv_band_associativity",
+                      "expression": "COUNT_IF(`associative_filter_predicate_group`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "frame": {
+                "showTitle": true,
+                "title": "전환 밴드"
+              },
+              "widgetType": "filter-multi-select",
+              "encodings": {
+                "fields": [
+                  {
+                    "fieldName": "ds_conv__conv_band",
+                    "queryName": "_ds_conv__conv_band"
+                  },
+                  {
+                    "fieldName": "ds_segments__conv_band",
+                    "queryName": "_ds_segments__conv_band"
+                  }
+                ]
+              }
+            }
+          },
+          "position": {
+            "x": 8,
+            "y": 0,
+            "width": 4,
+            "height": 3
+          }
+        }
+      ],
+      "pageType": "PAGE_TYPE_GLOBAL_FILTERS",
+      "layoutVersion": "GRID_V1"
+    },
+    {
+      "name": "features",
+      "displayName": "피처",
+      "layout": [
+        {
+          "widget": {
+            "name": "title",
+            "multilineTextboxSpec": {
+              "lines": [
+                "## 피처 — 무엇을 출시할 것인가?\n",
+                "최악의 슬라이딩 코호트, 검증된 실험이 존재하는지 여부, 그리고 모델이 추천하는 피처와 예상 전환율 리프트입니다."
+              ]
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 0,
+            "width": 12,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "table_sliding",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "fields": [
+                    {
+                      "name": "ds_segments__segment_id",
+                      "expression": "`ds_segments`.`segment_id`"
+                    },
+                    {
+                      "name": "ds_segments__cohort",
+                      "expression": "`ds_segments`.`cohort`"
+                    },
+                    {
+                      "name": "ds_segments__platform",
+                      "expression": "`ds_segments`.`platform`"
+                    },
+                    {
+                      "name": "ds_segments__conversion_rate",
+                      "expression": "`ds_segments`.`conversion_rate`"
+                    },
+                    {
+                      "name": "ds_segments__conversion_drop",
+                      "expression": "`ds_segments`.`conversion_drop`"
+                    },
+                    {
+                      "name": "ds_segments__conversion_at_risk_usd",
+                      "expression": "`ds_segments`.`conversion_at_risk_usd`"
+                    }
+                  ],
+                  "filters": [
+                    {
+                      "expression": "`ds_segments`.`conv_band` IN ('sliding')"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "frame": {
+                "showTitle": true,
+                "title": "최악 슬라이딩 코호트"
+              },
+              "version": 2,
+              "widgetType": "table",
+              "encodings": {
+                "columns": [
+                  {
+                    "fieldName": "ds_segments__segment_id"
+                  },
+                  {
+                    "fieldName": "ds_segments__cohort"
+                  },
+                  {
+                    "fieldName": "ds_segments__platform"
+                  },
+                  {
+                    "fieldName": "ds_segments__conversion_rate",
+                    "format": {
+                      "type": "number-percent",
+                      "decimalPlaces": {
+                        "type": "exact",
+                        "places": 2
+                      }
+                    }
+                  },
+                  {
+                    "fieldName": "ds_segments__conversion_drop",
+                    "format": {
+                      "type": "number-percent",
+                      "decimalPlaces": {
+                        "type": "exact",
+                        "places": 2
+                      }
+                    }
+                  },
+                  {
+                    "fieldName": "ds_segments__conversion_at_risk_usd",
+                    "format": {
+                      "type": "number-currency",
+                      "currencyCode": "USD",
+                      "abbreviation": "compact"
+                    }
+                  }
+                ]
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 2,
+            "width": 6,
+            "height": 5
+          }
+        },
+        {
+          "widget": {
+            "name": "table_watch",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "fields": [
+                    {
+                      "name": "ds_segments__segment_id",
+                      "expression": "`ds_segments`.`segment_id`"
+                    },
+                    {
+                      "name": "ds_segments__cohort",
+                      "expression": "`ds_segments`.`cohort`"
+                    },
+                    {
+                      "name": "ds_segments__platform",
+                      "expression": "`ds_segments`.`platform`"
+                    },
+                    {
+                      "name": "ds_segments__conversion_rate",
+                      "expression": "`ds_segments`.`conversion_rate`"
+                    }
+                  ],
+                  "filters": [
+                    {
+                      "expression": "`ds_segments`.`conv_band` IN ('watch')"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "frame": {
+                "showTitle": true,
+                "title": "주시 목록"
+              },
+              "version": 2,
+              "widgetType": "table",
+              "encodings": {
+                "columns": [
+                  {
+                    "fieldName": "ds_segments__segment_id"
+                  },
+                  {
+                    "fieldName": "ds_segments__cohort"
+                  },
+                  {
+                    "fieldName": "ds_segments__platform"
+                  },
+                  {
+                    "fieldName": "ds_segments__conversion_rate",
+                    "format": {
+                      "type": "number-percent",
+                      "decimalPlaces": {
+                        "type": "exact",
+                        "places": 2
+                      }
+                    }
+                  }
+                ]
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            }
+          },
+          "position": {
+            "x": 6,
+            "y": 2,
+            "width": 6,
+            "height": 5
+          }
+        },
+        {
+          "widget": {
+            "name": "bar_action_mix",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "fields": [
+                    {
+                      "name": "ds_actions__recommended_action",
+                      "expression": "`ds_actions`.`recommended_action`"
+                    },
+                    {
+                      "name": "count(ds_actions__recommended_action)",
+                      "expression": "COUNT(`ds_actions`.`recommended_action`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "frame": {
+                "showTitle": true,
+                "title": "추천 피처 액션 (구성)"
+              },
+              "version": 3,
+              "widgetType": "bar",
+              "encodings": {
+                "x": {
+                  "fieldName": "ds_actions__recommended_action",
+                  "scale": {
+                    "type": "categorical"
+                  }
+                },
+                "y": {
+                  "fieldName": "count(ds_actions__recommended_action)",
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                },
+                "color": {
+                  "fieldName": "ds_actions__recommended_action",
+                  "scale": {
+                    "type": "categorical"
+                  }
+                }
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 7,
+            "width": 8,
+            "height": 5
+          }
+        },
+        {
+          "widget": {
+            "name": "kpi_net_value",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "fields": [
+                    {
+                      "name": "sum(ds_actions__predicted_net_value_usd)",
+                      "expression": "SUM(`ds_actions`.`predicted_net_value_usd`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "frame": {
+                "showTitle": true,
+                "title": "총 예측 순가치"
+              },
+              "version": 2,
+              "style": {
+                "fontColor": {
+                  "light": "#094074",
+                  "dark": "#094074"
+                }
+              },
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "sum(ds_actions__predicted_net_value_usd)",
+                  "rowNumber": 0,
+                  "format": {
+                    "type": "number-currency",
+                    "currencyCode": "USD",
+                    "abbreviation": "compact"
+                  }
+                }
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            }
+          },
+          "position": {
+            "x": 8,
+            "y": 7,
+            "width": 4,
+            "height": 5
+          }
+        },
+        {
+          "widget": {
+            "name": "table_feature_recs",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "fields": [
+                    {
+                      "name": "ds_actions__segment_id",
+                      "expression": "`ds_actions`.`segment_id`"
+                    },
+                    {
+                      "name": "ds_segments__cohort",
+                      "expression": "`ds_segments`.`cohort`"
+                    },
+                    {
+                      "name": "ds_segments__platform",
+                      "expression": "`ds_segments`.`platform`"
+                    },
+                    {
+                      "name": "ds_actions__recommended_action",
+                      "expression": "`ds_actions`.`recommended_action`"
+                    },
+                    {
+                      "name": "ds_actions__predicted_conversion_lift",
+                      "expression": "`ds_actions`.`predicted_conversion_lift`"
+                    },
+                    {
+                      "name": "ds_actions__predicted_net_value_usd",
+                      "expression": "`ds_actions`.`predicted_net_value_usd`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "frame": {
+                "showTitle": true,
+                "title": "피처 추천"
+              },
+              "version": 2,
+              "widgetType": "table",
+              "encodings": {
+                "columns": [
+                  {
+                    "fieldName": "ds_actions__segment_id"
+                  },
+                  {
+                    "fieldName": "ds_segments__cohort"
+                  },
+                  {
+                    "fieldName": "ds_segments__platform"
+                  },
+                  {
+                    "fieldName": "ds_actions__recommended_action"
+                  },
+                  {
+                    "fieldName": "ds_actions__predicted_conversion_lift",
+                    "format": {
+                      "type": "number-percent",
+                      "decimalPlaces": {
+                        "type": "exact",
+                        "places": 2
+                      }
+                    }
+                  },
+                  {
+                    "fieldName": "ds_actions__predicted_net_value_usd",
+                    "format": {
+                      "type": "number-currency",
+                      "currencyCode": "USD",
+                      "abbreviation": "compact"
+                    }
+                  }
+                ]
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 12,
+            "width": 12,
+            "height": 5
+          }
+        }
+      ],
+      "pageType": "PAGE_TYPE_CANVAS",
+      "layoutVersion": "GRID_V1"
+    }
+  ],
+  "uiSettings": {
+    "theme": {
+      "canvasBackgroundColor": {
+        "light": "#F5F7FB",
+        "dark": "#0F1419"
+      },
+      "widgetBackgroundColor": {
+        "light": "#FFFFFF",
+        "dark": "#161B22"
+      },
+      "widgetBorderColor": {
+        "light": "#FFFFFF",
+        "dark": "#161B22"
+      },
+      "fontColor": {
+        "light": "#1F2530",
+        "dark": "#E8ECF0"
+      },
+      "selectionColor": {
+        "light": "#4F7CE3",
+        "dark": "#8ACAFF"
+      },
+      "visualizationColors": [
+        "#094074",
+        "#3C6997",
+        "#5ADBFF",
+        "#FFB020",
+        "#E5484D"
+      ],
+      "widgetHeaderAlignment": "LEFT",
+      "visualizationColorMappings": [
+        {
+          "value": "sliding",
+          "color": "#E5484D"
+        },
+        {
+          "value": "watch",
+          "color": "#FFB020"
+        },
+        {
+          "value": "healthy",
+          "color": "#3C6997"
+        }
+      ]
+    },
+    "applyModeEnabled": false
+  }
+}
